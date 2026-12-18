@@ -34,6 +34,9 @@ g_fix <- false;
 START_SND <- "";
 STOP_SND <- "";
 
+SPEED_UP <- -1;
+SPEED_DOWN <- -1;
+
 enable_motion_trig <- null;
 fizz_up <- {player=null, obj=null, on=null, allowed=false};
 fizz_dn <- {player=null, obj=null, on=null, allowed=false};
@@ -130,6 +133,9 @@ function _up() {
 	for(local i=1; i<=g_target_pos; i++) {
 		if (g_positions[i] != POS_UP) {
 			g_positions[i] = POS_MOVING;
+			if (SPEED_UP != SPEED_DOWN) {
+				EntFireByHandle(g_pistons[i], "SetSpeed", SPEED_UP.tostring(), 0, self, self);
+			}
 			EntFireByHandle(g_pistons[i], g_inverted[i] ? "Close" : "Open", "", 0, self, self);
 			g_cur_moving = i;
 			door_pos = g_pistons[i].GetOrigin();
@@ -148,6 +154,9 @@ function _dn() {
 	for(local i=MAX_IND; i>g_target_pos; i--) {
 		if (g_positions[i] != POS_DN) {
 			g_positions[i] = POS_MOVING;
+			if (SPEED_UP != SPEED_DOWN) {
+				EntFireByHandle(g_pistons[i], "SetSpeed", SPEED_DOWN.tostring(), 0, self, self);
+			}
 			EntFireByHandle(g_pistons[i], g_inverted[i] ? "Open" : "Close", "", 0, self, self);
 			g_cur_moving = i;
 			door_pos = g_pistons[i].GetOrigin();
