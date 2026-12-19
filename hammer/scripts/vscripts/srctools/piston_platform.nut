@@ -122,12 +122,23 @@ function start() {
 	}
 }
 
+function stop() {
+	if (STOP_SND) {
+		self.EmitSound(STOP_SND);
+	}
+	if (self.GetClassname() == "ambient_generic") {
+		EntFireByHandle(self, "StopSound", "" 0.0, self, self);
+	} else if (self.GetClassname() == "func_rotating") { // Looping sound
+		EntFireByHandle(self, "Stop", "", 0.00, self, self);
+	} 
+}
+
 // These two funcs find the first platform in their direction that's wrong,
 // and trigger it.
 // The pistons then trigger them again when they finish, so we loop until done.
 function _up() {
 	if (g_desired_direction && g_verify_clock != Time()) {//Caused by I/O logic butting in line
-		if (activator == self) { throw "Infinite loop"; }
+		if ("activator" in getroottable() && activator == self) { throw "Infinite loop"; }
 		EntFireByHandle(self, "CallScriptFunction", "_up", 0, self, self);//Push to the end of the I/O queue after verifyDirection
 		return;
 	}
@@ -152,12 +163,14 @@ function _up() {
 	//Caused by moveto inputs arriving before inputs from OnFullyOpen/OnFullyClosed. If desired down, it means one of the positions was just incorrectly set to up
 	if (g_desired_direction == POS_DN) { return _dn(); }
 	// Finished.
+	stop();
+	g_cur_moving = -1;
 	disable_fizz(fizz_up);
 }
 
 function _dn() {
 	if (g_desired_direction && g_verify_clock != Time()) {//Caused by I/O logic butting in line
-		if (activator == self) { throw "Infinite loop"; }
+		if ("activator" in getroottable() && activator == self) { throw "Infinite loop"; }
 		EntFireByHandle(self, "CallScriptFunction", "_dn", 0, self, self);//Push to the end of the I/O queue so that verifyDirection runs before this
 		return;
 	}
@@ -185,6 +198,8 @@ function _dn() {
 	// Finished.
 	door_pos = null;
 	disable_fizz(fizz_dn);
+	stop();
+	g_cur_moving = -1;
 }
 
 //If _up or _dn confirms a desired_direction different than the current segment direction, call _up or _dn again so it goes in the correct direction
@@ -231,14 +246,7 @@ function verifyDirection(original_direction) {
 	}
 	if (g_cur_moving != -1) {
 		// We were moving, stop sounds.
-		if (STOP_SND) {
-			self.EmitSound(STOP_SND);
-		}
-		if (self.GetClassname() == "ambient_generic") {
-			EntFireByHandle(self, "StopSound", "" 0.0, self, self);
-		} else if (self.GetClassname() == "func_rotating") { // Looping sound
-			EntFireByHandle(self, "Stop", "", 0.00, self, self);
-		} 
+		stop();
 	}
 	g_cur_moving = -1;
 }*/
