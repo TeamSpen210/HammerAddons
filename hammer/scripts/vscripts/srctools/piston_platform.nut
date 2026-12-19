@@ -57,8 +57,6 @@ function moveto(new_pos) {
 	local old_pos = g_target_pos;
 	g_target_pos = new_pos;
 	
-	printl("Moving: " + old_pos + " -> " + new_pos);
-	
 	if (old_pos == new_pos) {
 		return;// No change
 	}
