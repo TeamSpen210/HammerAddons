@@ -215,6 +215,11 @@ def generate_platform(ctx: Context, motion_filter: Entity | None, logic_ent: Ent
                 f'Piston {desc} has topside fizzlers/hurts configured, '
                 f'but this requires VScript to be useful.'
             )
+        if logic_ent['forward_speed'] or logic_ent['backward_speed']:
+            raise ValueError(
+                f'Piston {desc} has forward speed or backward speed configured, '
+                f'but this requires VScript to be useful.'
+            )
         LOGGER.info('Generating logic_branch logic for piston {}', desc)
         gen_logic_branches(
             ctx=ctx, logic_ent=logic_ent,
