@@ -191,7 +191,7 @@ function _dn() {
 function verifyDirection(original_direction) {
 	if (original_direction == g_desired_direction) {
 		g_desired_direction <- 0;//Nothing to correct
-	} else if (desired_direction == POS_UP) {
+	} else if (g_desired_direction == POS_UP) {
 		g_desired_direction <- 0;//Repeat verification
 		_up();
 	} else if (g_desired_direction == POS_DN) {
