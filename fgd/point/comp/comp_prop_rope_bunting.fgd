@@ -3,10 +3,13 @@
 	appliesto(srctools)
 = comp_prop_rope_bunting: "Specifies small props which will be placed at regular intervals across the compiled rope."
 	[
+	group_key(string) : "Group Key" : : "If set, share the placement distance among props with this group, instead of just this one."
 	weight(integer) : "Weight" : 1 : "If multiple are defined with the same weighting, this specifies the relative probabilities." +
 		"This works like a lottery - each model has this many 'tickets', and then one is chosen randomly each time. If you have two choices with a weight of 9 and 1, the first will be chosen 90% of the time."
 	placement_interval(integer) : "Placement Interval" : 1 : "Place this prop every X segments, not including the start/end of the rope."
 	distance(float) : "Placement Distance" : 0 : "If greater than zero, override Placement Interval, and instead place every this many units."
+	ordering(string): "Ordering" : : "If set, controls the order of bunting. This is set to a fraction like 1/3 to indicate the repeat count and position of this prop. " +
+		"Group Key should also be set, if placement distance is used."
 
 	model(studio) report: "Model" : : "Specifies the model to place. This can either be an MDL which is placed as invidual prop_statics, " +
 		"or a SMD (relative to a game folder) which is merged into the rope model. Alternatively make it entirely blank to have a chance to randomly skip placing ropes."

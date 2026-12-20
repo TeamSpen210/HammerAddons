@@ -118,12 +118,15 @@ SIM_TIME: Final = 5.00
 TIME_STEP: Final = 1/50
 
 
-@attrs.frozen
+@attrs.frozen(kw_only=True)
 class SegPropConf:
     """Defines configuration for a set of props placed across the rope."""
     weight: int
     place_interval: int  # Place every X segments.
     distance: float  # Alternatively place with this minimum distance.
+    group_key: str = ""  # If set, props with this group share distances
+    order_modulus: int = 0  # If both set, props can only be placed if
+    order_offset: int = 0   # index % order_modulus == order_offset.
     model: str
     orient: SegPropOrient
     angles: Matrix
@@ -132,9 +135,30 @@ class SegPropConf:
         """Handle hashing the matrix."""
         ang = self.angles.to_angle()
         return hash((
-            self.weight, self.model, self.orient, self.place_interval,
+            self.weight, self.model, self.orient,
+            self.group_key, self.place_interval, self.order_modulus, self.order_offset,
             round(ang.pitch), round(ang.yaw), round(ang.roll)
         ))
+
+    @classmethod
+    def parse_ordering(cls, ent: Entity) -> tuple[int, int]:
+        """Parse the ordering keyvalue"""
+        ordering = ent['ordering']
+        if not ordering:
+            return 0, 0
+        try:
+            offset_str, modulus_str = ordering.split('/')
+            offset = int(offset_str) - 1  # So we have 1/3, 2/3, 3/3
+            modulus = int(modulus_str)
+        except (TypeError, ValueError, OverflowError):
+            raise Exception(
+                f'comp_prop_rope_bunting @ {ent['origin']} has invalid '
+                f'ordering value "{ordering}" - must be like 1/3') from None
+        if offset > modulus:
+            offset = modulus
+        if offset <= 0:
+            offset = 0
+        return offset, modulus
 
 
 VAC_SEG_CONF = SegPropConf(
@@ -1012,7 +1036,7 @@ def compute_verts(nodes: Iterable[Node], bone: Bone, is_coll: bool) -> None:
         """Make a vertex, with appropriate UVs."""
         if config.flip_uv:
             v, u = u, v
-        return Vertex(pos + off, off.norm(), u, v, bone_weight)
+        return Vertex(pos + off, off.norm(), u, v, bone_weight.copy())
 
     while todo:
         start = todo.pop()
@@ -1138,7 +1162,7 @@ def generate_vac_beams(nodes: Iterable[Node], bone: Bone, vac_points: list[list[
             pos1 + (0.0, y, z) @ orient1,
             norm @ orient1,
             u_off + u, v_start,
-            bone_weight,
+            bone_weight.copy(),
         )
 
     def vert_node2(y: float, z: float, norm: tuple[float, float, float], u: float) -> Vertex:
@@ -1147,7 +1171,7 @@ def generate_vac_beams(nodes: Iterable[Node], bone: Bone, vac_points: list[list[
             pos2 + (0.0, y, z) @ orient2,
             norm @ orient2,
             u_off + u, v_end,
-            bone_weight,
+            bone_weight.copy(),
         )
 
     while todo:
@@ -1158,8 +1182,8 @@ def generate_vac_beams(nodes: Iterable[Node], bone: Bone, vac_points: list[list[
 
         points: list[Vec] | None
         if start.config.type is RopeType.VAC_FUNCTIONAL:
-            points = []
-            vac_points.append(points)
+            vac_points.append([])
+            points = vac_points[-1]
         else:
             points = None
 
@@ -1246,25 +1270,45 @@ def generate_vac_beams(nodes: Iterable[Node], bone: Bone, vac_points: list[list[
 def place_seg_props(nodes: Iterable[Node], fsys: FileSystem, mesh: Mesh) -> Iterator[SegProp]:
     """Place segment props, across the nodes."""
     mesh_cache: dict[str, Mesh] = {}
-    prop_dists: dict[SegPropConf, float] = {}
+    if any(prop.order_modulus for node in nodes for prop in node.config.seg_props):
+        int()
     for start_node in nodes:
         # Find start nodes, we then loop in order over the nodes.
         if start_node.prev is not None:
             continue
-        prop_dists.clear()
+        prop_dists: dict[str | SegPropConf, float] = {}
+        prop_count = 0
         for i, node in enumerate(start_node.follow_no_endpoints()):
             weights: list[SegPropConf] = []
             assert node.next is not None  # follow_no_endpoints() checks this.
             dist = (node.pos - node.next.pos).mag()
+            # If an order offset is missing, we might never advance. So if all ae blocked
+            # from that, still increment the count.
+            found_prop = False
+            # Need to copy the distances, so that props in the same group don't overwrite each
+            # other.
+            new_dists = prop_dists.copy()
             for conf in node.config.seg_props:
+                key = conf.group_key or conf
+
                 if conf.distance:
-                    if prop_dists.setdefault(conf, 0.0) > conf.distance:
-                        prop_dists[conf] -= conf.distance
-                        weights.extend(itertools.repeat(conf, conf.weight))
+                    if prop_dists.setdefault(key, 0.0) > conf.distance:
+                        new_dists[key] = prop_dists[key] - conf.distance
                     else:
-                        prop_dists[conf] += dist
-                elif i % conf.place_interval == 0:
-                    weights.extend(itertools.repeat(conf, conf.weight))
+                        new_dists[key] = prop_dists[key] + dist
+                        continue
+                elif i % conf.place_interval != 0:
+                    continue
+                found_prop = True
+                if conf.order_modulus:
+                    if prop_count % conf.order_modulus != conf.order_offset:
+                        continue
+                weights.extend(itertools.repeat(conf, conf.weight))
+
+            prop_dists = new_dists
+
+            if found_prop:
+                prop_count += 1
 
             if not weights:
                 # None to place here, skip.
@@ -1513,13 +1557,17 @@ async def comp_prop_rope(ctx: Context) -> None:
 
     for ent in ctx.vmf.by_class['comp_prop_rope_bunting']:
         ent.remove()
+        offset, modulus = SegPropConf.parse_ordering(ent)
         name_to_segprops_lst[ent['targetname'].casefold()].append(SegPropConf(
-            max(1, conv_int(ent['weight'], 1)),
-            max(1, conv_int(ent['placement_interval'], 1)),
-            0.0,
-            ent['model'],
-            SegPropOrient(ent['orient']),
-            Matrix.from_angstr(ent['angles']),
+            weight=max(1, conv_int(ent['weight'], 1)),
+            place_interval=max(1, conv_int(ent['placement_interval'], 1)),
+            distance=conv_float(ent['distance']),
+            group_key=ent['group_key'],
+            order_offset=offset,
+            order_modulus=modulus,
+            model=ent['model'],
+            orient=SegPropOrient(ent['orient']),
+            angles=Matrix.from_angstr(ent['angles']),
         ))
 
     # Put into a set, so they're immutable and have no ordering.
