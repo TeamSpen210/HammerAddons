@@ -72,6 +72,8 @@ MODS_BRANCHED: dict[str, list[tuple[str, str]]] = {
         ('STANLEY', 'The Stanley Parable'),
         ('INFRA', 'INFRA'),
         ('PEE2', 'Portal Epic Edition 2'),
+        ('PEE2MP', 'PEE2 Multiplayer'),
+        ('CATALYST', 'Portal: Catalyst'),
     ],
     'CSGO': [
         ('P2DES', 'Portal 2: Desolation'),
@@ -115,15 +117,16 @@ FEATURES: dict[str, set[str]] = {
     'STRATA': {'INST_IO', 'PROP_SCALING', 'VSCRIPT', 'PROPCOMBINE'},
     'P2CE': {'P2', 'HL2', 'EP1', 'EP2', 'STRATA', 'INST_IO', 'PROP_SCALING', 'VSCRIPT', 'PROPCOMBINE'},
     'MOMENTUM': {'STRATA', 'INST_IO', 'PROP_SCALING', 'VSCRIPT', 'PROPCOMBINE'},
+    'CATALYST': {'P2', 'INST_IO', 'VSCRIPT'},
 
     'PSA': {'P1'},
-    'P2SIXENSE': {'P2'},
-    'P2EDU': {'P2'},
+    'P2SIXENSE': {'P2', 'INST_IO', 'VSCRIPT'},
+    'P2EDU': {'P2', 'INST_IO', 'VSCRIPT'},
 
     # who up epicing they edition
     'PEE15': {'P1', 'HL2', 'EP1', 'EP2', 'MBASE', 'VSCRIPT'},
     'PEE2': {'P2', 'HL2', 'EP1', 'EP2', 'INST_IO', 'VSCRIPT'},
-
+    'PEE2MP': {'P2', 'HL2', 'HL2DM', 'INST_IO', 'VSCRIPT'},
 }
 
 ALL_FEATURES = {
