@@ -126,7 +126,7 @@ FEATURES: dict[str, set[str]] = {
     # who up epicing they edition
     'PEE15': {'P1', 'HL2', 'EP1', 'EP2', 'MBASE', 'VSCRIPT'},
     'PEE2': {'P2', 'HL2', 'EP1', 'EP2', 'INST_IO', 'VSCRIPT'},
-    'PEE2MP': {'P2', 'HL2', 'HL2DM', 'INST_IO', 'VSCRIPT'},
+    'PEE2MP': {'PEE2', 'P2', 'HL2', 'HL2DM', 'INST_IO', 'VSCRIPT'},
 }
 
 ALL_FEATURES = {
