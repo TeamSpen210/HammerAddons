@@ -27,12 +27,16 @@ g_cur_moving <- -1;
 MAX_IND <- 4;
 // Position we're trying to move to.
 g_target_pos <- 0;
-// In "fix mode", we're moving any misplaced pistons back into place.
-// In that case up()/dn() redirect to fix().
-g_fix <- false;
+//Set for the tick that _up or _down gets called
+//verifyDirection then verifies that the last set direction matches the first 
+g_desired_direction <- 0;
+g_verify_clock <- 0;//Clock to verify that no inputs butt to the front of the line
 
 START_SND <- "";
 STOP_SND <- "";
+
+SPEED_UP <- -1;
+SPEED_DOWN <- -1;
 
 enable_motion_trig <- null;
 fizz_up <- {player=null, obj=null, on=null, allowed=false};
@@ -53,13 +57,9 @@ function moveto(new_pos) {
 	local old_pos = g_target_pos;
 	g_target_pos = new_pos;
 	
-	printl("Moving: " + old_pos + " -> " + new_pos);
-	
 	if (old_pos == new_pos) {
-		// No change. run fix() anyway.
-		return fix();
+		return;// No change
 	}
-	g_fix = false;
 
 	if (g_cur_moving == -1) {
 		start();
@@ -122,48 +122,105 @@ function start() {
 	}
 }
 
+function stop() {
+	if (STOP_SND) {
+		self.EmitSound(STOP_SND);
+	}
+	if (self.GetClassname() == "ambient_generic") {
+		EntFireByHandle(self, "StopSound", "" 0.0, self, self);
+	} else if (self.GetClassname() == "func_rotating") { // Looping sound
+		EntFireByHandle(self, "Stop", "", 0.00, self, self);
+	} 
+}
+
 // These two funcs find the first platform in their direction that's wrong,
 // and trigger it.
 // The pistons then trigger them again when they finish, so we loop until done.
 function _up() {
-	if (g_fix) {return fix(); }
+	if (g_desired_direction && g_verify_clock != Time()) {//Caused by I/O logic butting in line
+		if ("activator" in getroottable() && activator == self) { throw "Infinite loop"; }
+		EntFireByHandle(self, "CallScriptFunction", "_up", 0, self, self);//Push to the end of the I/O queue after verifyDirection
+		return;
+	}
 	for(local i=1; i<=g_target_pos; i++) {
 		if (g_positions[i] != POS_UP) {
 			g_positions[i] = POS_MOVING;
+			if (SPEED_UP != SPEED_DOWN) {
+				EntFireByHandle(g_pistons[i], "SetSpeed", SPEED_UP.tostring(), 0, self, self);
+			}
 			EntFireByHandle(g_pistons[i], g_inverted[i] ? "Close" : "Open", "", 0, self, self);
+			if (g_desired_direction == 0) {
+				EntFireByHandle(self, "RunScriptCode", "verifyDirection(POS_UP)", 0.01, self, self);
+				g_verify_clock = Time();
+			}
+			g_desired_direction = POS_UP;
 			g_cur_moving = i;
 			door_pos = g_pistons[i].GetOrigin();
 			crush_count = 0;
 			return;
 		}
 	}
+	//Caused by moveto inputs arriving before inputs from OnFullyOpen/OnFullyClosed. If desired down, it means one of the positions was just incorrectly set to up
+	if (g_desired_direction == POS_DN) { return _dn(); }
 	// Finished.
-	fix();
+	stop();
+	g_cur_moving = -1;
 	disable_fizz(fizz_up);
 }
 
 function _dn() {
-	if (g_fix) { return fix(); }
+	if (g_desired_direction && g_verify_clock != Time()) {//Caused by I/O logic butting in line
+		if ("activator" in getroottable() && activator == self) { throw "Infinite loop"; }
+		EntFireByHandle(self, "CallScriptFunction", "_dn", 0, self, self);//Push to the end of the I/O queue so that verifyDirection runs before this
+		return;
+	}
 	// Do not include g_pistons[pos].
 	for(local i=MAX_IND; i>g_target_pos; i--) {
 		if (g_positions[i] != POS_DN) {
 			g_positions[i] = POS_MOVING;
+			if (SPEED_UP != SPEED_DOWN) {
+				EntFireByHandle(g_pistons[i], "SetSpeed", SPEED_DOWN.tostring(), 0, self, self);
+			}
 			EntFireByHandle(g_pistons[i], g_inverted[i] ? "Open" : "Close", "", 0, self, self);
+			if (g_desired_direction == 0) {
+				EntFireByHandle(self, "RunScriptCode", "verifyDirection(POS_DN)", 0.01, self, self);
+				g_verify_clock = Time();
+			}
+			g_desired_direction = POS_DN;
 			g_cur_moving = i;
 			door_pos = g_pistons[i].GetOrigin();
 			crush_count = 0;
 			return;
 		}
 	}
+	//Caused by moveto inputs arriving before inputs from OnFullyOpen/OnFullyClosed. If desired up, it means one of the positions was just incorrectly set to down
+	if (g_desired_direction == POS_UP) { return _up(); }
 	// Finished.
 	door_pos = null;
 	disable_fizz(fizz_dn);
-	fix();
+	stop();
+	g_cur_moving = -1;
+}
+
+//If _up or _dn confirms a desired_direction different than the current segment direction, call _up or _dn again so it goes in the correct direction
+function verifyDirection(original_direction) {
+	if (original_direction == g_desired_direction) {
+		g_desired_direction <- 0;//Nothing to correct
+	} else if (g_desired_direction == POS_UP) {
+		g_desired_direction <- 0;//Repeat verification
+		_up();
+	} else if (g_desired_direction == POS_DN) {
+		g_desired_direction <- 0;//Repeat verification
+		_dn();
+	} else {
+		printl("Incorrect piston behavior");
+		g_desired_direction <- 0;
+	}
 }
 
 // After we think we're in position, check all pistons to confirm,
 // and move any that aren't back. 
-function fix() {
+/*function fix() {
 	foreach(i, ent in g_pistons) {
 		if (i <= g_target_pos) { // Should be up
 			if (g_positions[i] != POS_UP) {
@@ -189,17 +246,10 @@ function fix() {
 	}
 	if (g_cur_moving != -1) {
 		// We were moving, stop sounds.
-		if (STOP_SND) {
-			self.EmitSound(STOP_SND);
-		}
-		if (self.GetClassname() == "ambient_generic") {
-			EntFireByHandle(self, "StopSound", "" 0.0, self, self);
-		} else if (self.GetClassname() == "func_rotating") { // Looping sound
-			EntFireByHandle(self, "Stop", "", 0.00, self, self);
-		} 
+		stop();
 	}
 	g_cur_moving = -1;
-}
+}*/
 
 function Think() {
 	if (g_cur_moving != -1 && snd_top_ent != null) {

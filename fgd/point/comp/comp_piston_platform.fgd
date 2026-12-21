@@ -55,6 +55,8 @@
 	hurt_lenient[+VScript](boolean): "Lenient Hurting" : 0 : "If enabled (and VScript also is), " +
 		"require the platform to be jammed for a second or so before the fizzler/hurt is enabled to clear the obstruction. " +
 		"this ensures incidental contact doesn't fizzle objects."
+	forward_speed[+VScript](float): "Forward speed override" : : "If specified and VScript is enabled, this should be the speed that each segment moves forward, in units per second."
+	backward_speed[+VScript](float): "Backward speed override" : : "If specified and VScript is enabled, this should be the speed that each segment moves backward, in units per second."
 
 	input Extend(void): "Extend the platform fully."
 	input Retract(void): "Retract the platform fully."

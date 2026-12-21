@@ -215,6 +215,11 @@ def generate_platform(ctx: Context, motion_filter: Entity | None, logic_ent: Ent
                 f'Piston {desc} has topside fizzlers/hurts configured, '
                 f'but this requires VScript to be useful.'
             )
+        if logic_ent['forward_speed'] or logic_ent['backward_speed']:
+            raise ValueError(
+                f'Piston {desc} has forward speed or backward speed configured, '
+                f'but this requires VScript to be useful.'
+            )
         LOGGER.info('Generating logic_branch logic for piston {}', desc)
         gen_logic_branches(
             ctx=ctx, logic_ent=logic_ent,
@@ -352,6 +357,26 @@ def gen_logic_vscript(
     code.write(f'MAX_IND = {indices.stop - 1}\n')
     # Starting height is the number of extended pistons.
     code.write(f'g_target_pos = {sum(pist.extended for pist in pistons.values())}\n')
+
+    forward_speed = logic_ent['forward_speed']
+    backward_speed = logic_ent['backward_speed']
+    
+    if forward_speed or backward_speed:
+        #If one is missing, default to the other value
+        forward_speed = forward_speed or backward_speed
+        backward_speed = backward_speed or forward_speed
+        
+        forward_speed = conv_float(forward_speed)
+        backward_speed = conv_float(backward_speed)
+        
+        #If they are equal, override func_movelinear keyvalues
+        if forward_speed == backward_speed:
+            for pist in pistons.values():
+                pist.ent['speed'] = forward_speed
+        else: #Otherwise, pass logic to vscript
+            code.write(f'SPEED_UP <- {forward_speed}\n')
+            code.write(f'SPEED_DOWN <- {backward_speed}\n')
+            
 
     snd = logic_ent['snd_start']
     if snd and snd.casefold() != 'default.null':
